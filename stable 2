@@ -1,0 +1,135 @@
+local stable = true
+local hoverHeight = 3
+local gpsInterval = 0.5
+local moveDelay = 0.1
+
+local heading = nil   -- 0=N, 1=E, 2=S, 3=W
+
+local thrusters = {
+    up = "top",
+    down = "bottom",
+    north = "front",
+    south = "back",
+    west = "left",
+    east = "right"
+}
+
+local function pulse(side)
+    if side then
+        redstone.setOutput(side, true)
+        os.sleep(moveDelay)
+        redstone.setOutput(side, false)
+    end
+end
+
+local function getPos()
+    for i = 1, 5 do
+        local x, y, z = gps.locate(gpsInterval)
+        if x then return x, y, z end
+        os.sleep(0.1)
+    end
+    return nil
+end
+
+--------------------------------------------------------------------
+--                   ORIENTATION DETECTION                        --
+--------------------------------------------------------------------
+local function detectHeading()
+    local x1, _, z1 = getPos()
+    if not x1 then return false end
+
+    if turtle.forward() then
+        os.sleep(0.2)
+        local x2, _, z2 = getPos()
+        turtle.back()
+
+        if x2 and z2 then
+            if x2 > x1 then heading = 1      -- east
+            elseif x2 < x1 then heading = 3  -- west
+            elseif z2 > z1 then heading = 2  -- south
+            elseif z2 < z1 then heading = 0  -- north
+            end
+        end
+    else
+        print("Cannot move forward to detect heading.")
+        return false
+    end
+
+    print("Heading detected:", heading)
+    return true
+end
+
+local function moveDirection(dir)
+    -- convert absolute N/E/S/W to actual turtle moves based on heading
+    local relative = (dir - heading) % 4
+
+    if relative == 0 then turtle.forward()
+    elseif relative == 1 then turtle.turnRight(); turtle.forward(); turtle.turnLeft()
+    elseif relative == 2 then turtle.back()
+    elseif relative == 3 then turtle.turnLeft(); turtle.forward(); turtle.turnRight()
+    end
+end
+
+--------------------------------------------------------------------
+--                   TARGET LOCK & STABILIZING                    --
+--------------------------------------------------------------------
+local targetX, targetY, targetZ = nil, nil, nil
+
+local function initStable()
+    local x, y, z = getPos()
+    targetX, targetY, targetZ = x, y + hoverHeight, z
+    print("Locking target:", targetX, targetY, targetZ)
+end
+
+local function stabilize()
+    local x, y, z = getPos()
+    if not x then return end
+
+    -- Y stabilization
+    if y < targetY then
+        pulse(thrusters.up)
+        turtle.up()
+    elseif y > targetY then
+        pulse(thrusters.down)
+        turtle.down()
+    end
+
+    -- X axis stabilization
+    if x < targetX then
+        pulse(thrusters.east)
+        moveDirection(1)  -- east
+    elseif x > targetX then
+        pulse(thrusters.west)
+        moveDirection(3)  -- west
+    end
+
+    -- Z axis stabilization
+    if z < targetZ then
+        pulse(thrusters.south)
+        moveDirection(2)  -- south
+    elseif z > targetZ then
+        pulse(thrusters.north)
+        moveDirection(0)  -- north
+    end
+end
+
+--------------------------------------------------------------------
+--                           MAIN LOOP                            --
+--------------------------------------------------------------------
+
+print("Booting hovercraft…")
+
+if not detectHeading() then
+    print("ERROR: Cannot detect heading.")
+else
+    print("Heading OK.")
+end
+
+initStable()
+
+print("Mode: TRUE STABLE 6-SIDED HOVER ENGAGED")
+
+while true do
+    stabilize()
+    os.sleep(0.05)
+end
