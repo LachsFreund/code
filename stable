@@ -1,0 +1,148 @@
+local stable = true            -- <<<<<< ENABLE 6-SIDED STABILIZER MODE
+local hoverHeight = 3          -- how high to hover above ground
+local gpsInterval = 0.5
+local moveDelay = 0.1
+
+-- Map movement directions to redstone sides
+local thrusters = {
+    up = "top",
+    down = "bottom",
+    north = "front",
+    south = "back",
+    west = "left",
+    east = "right"
+}
+
+local function pulse(side)
+    if side then
+        redstone.setOutput(side, true)
+        os.sleep(moveDelay)
+        redstone.setOutput(side, false)
+    end
+end
+
+local function getPos()
+    for i = 1, 5 do
+        local x, y, z = gps.locate(gpsInterval)
+        if x then return x, y, z end
+        os.sleep(0.2)
+    end
+    return nil
+end
+
+local function getGroundLevel()
+    local depth = 0
+    while not turtle.detectDown() and depth < 6 do
+        turtle.down()
+        depth = depth + 1
+        os.sleep(moveDelay)
+    end
+
+    local _, y, _ = getPos()
+
+    while depth > 0 do
+        turtle.up()
+        depth = depth - 1
+        os.sleep(moveDelay)
+    end
+
+    return y
+end
+
+
+--------------------------------------------------------------------
+--                      STABLE MODE (6-SIDED)                     --
+--------------------------------------------------------------------
+local targetX, targetY, targetZ = nil, nil, nil
+
+local function initStable()
+    local x, y, z = getPos()
+    if x then
+        targetX, targetY, targetZ = x, y + hoverHeight, z
+        print("Stable mode: Target locked at:", targetX, targetY, targetZ)
+    else
+        print("Stable mode failed to read GPS.")
+    end
+end
+
+local function stabilize()
+    local x, y, z = getPos()
+    if not x then
+        print("GPS lost…")
+        return
+    end
+
+    -- Vertical stabilizing (same as your old hover)
+    if y < targetY then
+        pulse(thrusters.up)
+        turtle.up()
+    elseif y > targetY then
+        pulse(thrusters.down)
+        turtle.down()
+    end
+
+    -- Horizontal X-axis drift
+    if x < targetX then
+        pulse(thrusters.east)   -- drifted west, push east
+        turtle.forward()
+    elseif x > targetX then
+        pulse(thrusters.west)   -- drifted east, push west
+        turtle.back()
+    end
+
+    -- Horizontal Z-axis drift
+    if z < targetZ then
+        pulse(thrusters.south)
+        turtle.forward()
+    elseif z > targetZ then
+        pulse(thrusters.north)
+        turtle.back()
+    end
+end
+
+
+--------------------------------------------------------------------
+--                      OLD SIMPLE HOVER MODE                     --
+--------------------------------------------------------------------
+local function hover()
+    local x, y, z = getPos()
+    if not y then
+        print("GPS failed. Waiting…")
+        os.sleep(2)
+        return
+    end
+
+    local groundY = getGroundLevel()
+    local target = groundY + hoverHeight
+
+    if y < target then
+        pulse(thrusters.up)
+        turtle.up()
+    elseif y > target then
+        pulse(thrusters.down)
+        turtle.down()
+    end
+end
+
+
+--------------------------------------------------------------------
+--                           MAIN LOOP                            --
+--------------------------------------------------------------------
+
+print("System OK: Hovercraft online.")
+
+if stable then
+    initStable()
+    print("Mode: STABLE 6-AXIS HOVER")
+else
+    print("Mode: BASIC AUTO-HOVER")
+end
+
+while true do
+    if stable then
+        stabilize()
+    else
+        hover()
+    end
+    os.sleep(0.05)
+end
