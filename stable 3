@@ -1,0 +1,85 @@
+-- Function to set redstone outputs on sides
+local function setSideOutputs()
+    redstone.setOutput("left", true)
+    redstone.setOutput("right", true)
+    redstone.setOutput("front", true)
+    redstone.setOutput("back", true)
+end
+
+-- Function to turn off all redstone outputs
+local function turnOffAllOutputs()
+    redstone.setOutput("left", false)
+    redstone.setOutput("right", false)
+    redstone.setOutput("front", false)
+    redstone.setOutput("back", false)
+    redstone.setOutput("bottom", false)
+    redstone.setOutput("top", false)
+end
+
+-- Function to update bottom output based on inverted top input
+local function updateBottomOutput()
+    local topPowered = redstone.getInput("top")
+    redstone.setOutput("bottom", not topPowered) -- inverted logic
+end
+
+-- Function to print available commands
+local function printCommands()
+    print("Available commands:")
+    print("  stable     - activates stable mode")
+    print("  stableoff  - deactivates stable mode")
+    print("  help       - shows this help message")
+end
+
+-- Flag to control monitoring
+local stableActive = false
+
+-- Command listener
+local function commandListener()
+    while true do
+        write("> ")
+        local input = read():lower()
+        
+        if input == "stable" then
+            if not stableActive then
+                print("Activating stable mode...")
+                setSideOutputs()
+                stableActive = true
+            else
+                print("Stable mode is already active.")
+            end
+
+        elseif input == "stableoff" then
+            if stableActive then
+                print("Deactivating stable mode...")
+                stableActive = false
+                turnOffAllOutputs()
+            else
+                print("Stable mode is not active.")
+            end
+
+        elseif input == "help" then
+            printCommands()
+        else
+            print("Unknown command. Type 'help' for a list of commands.")
+        end
+    end
+end
+
+-- Redstone monitor
+local function redstoneMonitor()
+    while true do
+        if stableActive then
+            updateBottomOutput()
+        else
+            redstone.setOutput("bottom", false) -- ensure off if stable inactive
+        end
+        os.sleep(0.01) -- fast reaction
+    end
+end
+
+-- Show commands immediately on start
+print("Turtle initialized.")
+printCommands()
+
+-- Run both loops in parallel
+parallel.waitForAny(commandListener, redstoneMonitor)
